@@ -1,0 +1,6 @@
+{
+  "name": "Secure Personal Document Locker",
+  "description": "Encrypted personal document vault with AES-256-GCM file encryption, Google Authenticator TOTP two-factor authentication, role-isolated storage, rate limiting, and audit activity logs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

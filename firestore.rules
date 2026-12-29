@@ -1,0 +1,238 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'totpEnabled',
+          'documentCount', 'totalStorageBytes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'totpEnabled',
+          'documentCount', 'totalStorageBytes', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.email == request.auth.token.email
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500 && (data.photoURL == '' || data.photoURL.matches('^https://.*'))))
+        && data.totpEnabled is bool
+        && data.documentCount is number && data.documentCount >= 0 && data.documentCount <= 10000
+        && data.totalStorageBytes is number && data.totalStorageBytes >= 0 && data.totalStorageBytes <= 53687091200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTotpSecurity(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'encryptedSecret', 'salt', 'enabled',
+          'backupCodeHashes', 'lastVerifiedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'encryptedSecret', 'salt', 'enabled',
+          'backupCodeHashes', 'lastVerifiedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.encryptedSecret is string && data.encryptedSecret.size() >= 16 && data.encryptedSecret.size() <= 1024
+        && data.encryptedSecret.matches('^[A-Za-z0-9+/=_\\-:]+$')
+        && data.salt is string && data.salt.size() >= 16 && data.salt.size() <= 128
+        && data.salt.matches('^[A-Za-z0-9+/=_\\-]+$')
+        && data.enabled is bool
+        && data.backupCodeHashes is list && data.backupCodeHashes.size() <= 8
+        && (data.backupCodeHashes.size() == 0 || (data.backupCodeHashes[0] is string && data.backupCodeHashes[0].size() <= 256))
+        && data.lastVerifiedAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVaultDocument(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'originalName', 'mimeType', 'category',
+          'sizeBytes', 'encryptedSizeBytes', 'blobId', 'iv', 'authTag',
+          'salt', 'sha256', 'algorithm', 'notes', 'downloadCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'originalName', 'mimeType', 'category',
+          'sizeBytes', 'encryptedSizeBytes', 'blobId', 'iv', 'authTag',
+          'salt', 'sha256', 'algorithm', 'notes', 'downloadCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.originalName is string && data.originalName.size() >= 1 && data.originalName.size() <= 180
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 120
+        && data.category in ['identity', 'financial', 'legal', 'medical', 'education', 'other']
+        && data.sizeBytes is number && data.sizeBytes >= 1 && data.sizeBytes <= 10485760
+        && data.encryptedSizeBytes is number && data.encryptedSizeBytes >= 1 && data.encryptedSizeBytes <= 12000000
+        && data.blobId is string && data.blobId.size() == 36
+        && data.blobId.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+        && data.iv is string && data.iv.size() >= 16 && data.iv.size() <= 64
+        && data.iv.matches('^[A-Za-z0-9+/=_\\-]+$')
+        && data.authTag is string && data.authTag.size() >= 16 && data.authTag.size() <= 64
+        && data.authTag.matches('^[A-Za-z0-9+/=_\\-]+$')
+        && data.salt is string && data.salt.size() >= 16 && data.salt.size() <= 128
+        && data.salt.matches('^[A-Za-z0-9+/=_\\-]+$')
+        && data.sha256 is string && data.sha256.size() == 64 && data.sha256.matches('^[0-9a-f]{64}$')
+        && data.algorithm == 'AES-256-GCM'
+        && data.notes is string && data.notes.size() <= 500
+        && data.downloadCount is number && data.downloadCount >= 0 && data.downloadCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'action', 'targetName', 'targetId',
+          'detail', 'severity', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'action', 'targetName', 'targetId',
+          'detail', 'severity', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.action in [
+          'login', 'logout', 'totp_enabled', 'totp_verified', 'totp_failed',
+          'totp_reset', 'doc_uploaded', 'doc_viewed', 'doc_downloaded',
+          'doc_deleted', 'doc_updated', 'backup_code_used'
+        ]
+        && data.targetName is string && data.targetName.size() <= 180
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.detail is string && data.detail.size() <= 240
+        && data.severity in ['info', 'success', 'warning', 'danger']
+        && data.createdAt is timestamp;
+    }
+
+    // Owner-only private profile & usage statistics
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().documentCount == 0
+        && incoming().totalStorageBytes == 0
+        && incoming().totpEnabled == false;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['totpEnabled', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['documentCount', 'totalStorageBytes', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Owner-only server-sealed TOTP record
+      match /security/{securityId} {
+        allow get: if isOwner(userId) && isValidId(userId) && securityId == 'totp';
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && securityId == 'totp'
+          && isValidTotpSecurity(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().lastVerifiedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && securityId == 'totp'
+          && isValidTotpSecurity(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastVerifiedAt', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['backupCodeHashes', 'lastVerifiedAt', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['encryptedSecret', 'salt', 'enabled', 'backupCodeHashes', 'lastVerifiedAt', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && securityId == 'totp';
+      }
+
+      // Owner-only encrypted document metadata & AES-256-GCM envelope
+      match /documents/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidVaultDocument(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().downloadCount == 0
+          && parentUserExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidVaultDocument(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().blobId == existing().blobId
+          && incoming().iv == existing().iv
+          && incoming().authTag == existing().authTag
+          && incoming().salt == existing().salt
+          && incoming().sha256 == existing().sha256
+          && incoming().algorithm == existing().algorithm
+          && incoming().sizeBytes == existing().sizeBytes
+          && incoming().encryptedSizeBytes == existing().encryptedSizeBytes
+          && incoming().mimeType == existing().mimeType
+          && incoming().originalName == existing().originalName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'notes', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['downloadCount', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(docId);
+      }
+
+      // Owner-only append-only audit activity trail
+      match /activities/{activityId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(activityId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(activityId)
+          && isValidActivityLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && parentUserExists(userId);
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

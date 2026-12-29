@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and vault usage counters owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the locker owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name shown in the dashboard."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified account email address (PII)."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional profile avatar HTTPS URL."
+        },
+        "totpEnabled": {
+          "type": "boolean",
+          "description": "Whether Google Authenticator TOTP 2FA is active."
+        },
+        "documentCount": {
+          "type": "number",
+          "description": "Count of active encrypted documents in this user's vault."
+        },
+        "totalStorageBytes": {
+          "type": "number",
+          "description": "Aggregate plaintext bytes of active encrypted documents."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account profile creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last profile update server timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "totpEnabled",
+        "documentCount",
+        "totalStorageBytes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TotpSecurity": {
+      "title": "TotpSecurity",
+      "description": "Server-sealed AES-256-GCM encrypted TOTP configuration and scrypt-hashed backup recovery codes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "encryptedSecret": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 1024,
+          "pattern": "^[A-Za-z0-9+/=_\\-:]+$",
+          "description": "AES-256-GCM sealed Base32 TOTP secret (iv:authTag:ciphertext)."
+        },
+        "salt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9+/=_\\-]+$",
+          "description": "Per-user HKDF salt used to derive the TOTP sealing key."
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "backupCodeHashes": {
+          "type": "array",
+          "description": "Bounded list (max 8) of scrypt-hashed one-time recovery codes."
+        },
+        "lastVerifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "encryptedSecret",
+        "salt",
+        "enabled",
+        "backupCodeHashes",
+        "lastVerifiedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VaultDocument": {
+      "title": "VaultDocument",
+      "description": "Metadata and AES-256-GCM cryptographic envelope for an encrypted personal document.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "originalName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["identity", "financial", "legal", "medical", "education", "other"]
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "encryptedSizeBytes": {
+          "type": "number"
+        },
+        "blobId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9+/=_\\-]+$"
+        },
+        "authTag": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9+/=_\\-]+$"
+        },
+        "salt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9+/=_\\-]+$"
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "algorithm": {
+          "type": "string",
+          "enum": ["AES-256-GCM"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "downloadCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "originalName",
+        "mimeType",
+        "category",
+        "sizeBytes",
+        "encryptedSizeBytes",
+        "blobId",
+        "iv",
+        "authTag",
+        "salt",
+        "sha256",
+        "algorithm",
+        "notes",
+        "downloadCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Append-only audit log entry recording important authentication and document actions.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "login",
+            "logout",
+            "totp_enabled",
+            "totp_verified",
+            "totp_failed",
+            "totp_reset",
+            "doc_uploaded",
+            "doc_viewed",
+            "doc_downloaded",
+            "doc_deleted",
+            "doc_updated",
+            "backup_code_used"
+          ]
+        },
+        "targetName": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["info", "success", "warning", "danger"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "action",
+        "targetName",
+        "targetId",
+        "detail",
+        "severity",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and aggregate vault statistics."
+    },
+    "/users/{userId}/security/{securityId}": {
+      "schema": { "$ref": "#/entities/TotpSecurity" },
+      "description": "Owner-only server-sealed TOTP secret and hashed recovery codes."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/VaultDocument" },
+      "description": "Owner-only encrypted document metadata and AES-256-GCM parameters."
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Owner-only append-only audit activity trail."
+    }
+  }
+}

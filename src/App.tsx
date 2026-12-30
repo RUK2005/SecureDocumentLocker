@@ -94,9 +94,16 @@ function mapAuthError(err: unknown): string | null {
   const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
   switch (code) {
     case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
       return null;
+    case 'auth/unauthorized-domain':
+      return 'This website domain is not authorized yet in Firebase Authentication. Add this exact domain under Firebase Console → Authentication → Settings → Authorized domains.';
+    case 'auth/popup-blocked':
+      return 'The sign-in popup was blocked by your browser. Please allow pop-ups for this site and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting authentication servers. Please check your connection and try again.';
     case 'auth/operation-not-allowed':
-      return 'Email & Password sign-in is not enabled yet in Firebase Authentication. Enable it in Firebase Console → Authentication → Sign-in method, or use Google Sign-In.';
+      return 'This sign-in method is not enabled yet in Firebase Authentication. Enable it in Firebase Console → Authentication → Sign-in method, or use Google Sign-In.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
@@ -110,7 +117,9 @@ function mapAuthError(err: unknown): string | null {
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a moment and try again.';
     default:
-      return 'Sign-in could not be completed. Please try again or use Google Sign-In.';
+      return code
+        ? `Sign-in failed (${code}). Please try again.`
+        : 'Sign-in could not be completed. Please try again or use Google Sign-In.';
   }
 }
 
@@ -142,15 +151,19 @@ function mapAuthError(err: unknown): string | null {
 
       setBootstrappingUser(true);
       try {
-        const [loadedProfile, loadedTotp] = await Promise.all([
-          ensureUserProfile(nextUser),
-          getTotpRecord(nextUser.uid),
-        ]);
+        // Create/load profile first so security rules pass parentUserExists()
+        const loadedProfile = await ensureUserProfile(nextUser);
+        const loadedTotp = await getTotpRecord(nextUser.uid);
         setProfile(loadedProfile);
         setTotpRecord(loadedTotp);
       } catch (err) {
         console.error('Failed to bootstrap user profile:', err);
-        setAuthError('Unable to load your locker profile. Please try signing in again.');
+        const msg = err instanceof Error ? err.message : '';
+        setAuthError(
+          msg
+            ? `Unable to load your locker profile (${msg}).`
+            : 'Unable to load your locker profile. Please retry or sign out.'
+        );
       } finally {
         setBootstrappingUser(false);
         setAuthReady(true);
@@ -202,7 +215,6 @@ function mapAuthError(err: unknown): string | null {
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       if (cred.user && cred.user.email && cred.user.emailVerified) {
-        await ensureUserProfile(cred.user);
         void logActivity(cred.user.uid, {
           action: 'login',
           targetName: cred.user.email || 'Account',
@@ -236,7 +248,6 @@ function mapAuthError(err: unknown): string | null {
       } else {
         const cred = await signInWithEmailAndPassword(auth, params.email, params.password);
         if (cred.user.email && cred.user.emailVerified) {
-          await ensureUserProfile(cred.user);
           void logActivity(cred.user.uid, {
             action: 'login',
             targetName: cred.user.email,
@@ -511,16 +522,55 @@ function mapAuthError(err: unknown): string | null {
 
   if (!profile) {
     return (
-      <AuthLanding
-        onGoogleSignIn={handleGoogleSignIn}
-        onEmailSignIn={handleEmailSignIn}
-        onPhoneVerified={async () => {
-          setAuthError(null);
-        }}
-        isLoading={signingIn}
-        error={authError}
-        onClearError={() => setAuthError(null)}
-      />
+      <div className="min-h-screen bg-[#081121] flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-md bg-[#111C30] border border-[#22314A] rounded-xl p-8 space-y-5 text-center">
+          <div className="w-11 h-11 rounded-full bg-[#18253C] border border-[#2B3D5A] flex items-center justify-center mx-auto">
+            <AlertCircle className="w-5 h-5 text-amber-400" aria-hidden="true" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="font-display text-xl font-bold text-white">
+              Could not load your locker
+            </h1>
+            <p className="text-sm text-slate-400 leading-relaxed break-words">
+              {authError || 'We could not connect to your account database. Please try again.'}
+            </p>
+          </div>
+          <div className="space-y-2.5 pt-1">
+            <button
+              type="button"
+              onClick={async () => {
+                setAuthError(null);
+                setBootstrappingUser(true);
+                try {
+                  const loadedProfile = await ensureUserProfile(user);
+                  const loadedTotp = await getTotpRecord(user.uid);
+                  setProfile(loadedProfile);
+                  setTotpRecord(loadedTotp);
+                } catch (err) {
+                  setAuthError(
+                    err instanceof Error
+                      ? err.message
+                      : 'Still unable to load your locker profile.'
+                  );
+                } finally {
+                  setBootstrappingUser(false);
+                }
+              }}
+              className="w-full py-2.5 px-4 text-sm font-semibold text-[#06131F] bg-[#22D3EE] rounded-lg hover:bg-[#38BDF8] transition-colors"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-medium text-slate-200 bg-[#18253C] border border-[#2B3D5A] rounded-lg hover:bg-[#1E2E4A] transition-colors"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+              Sign out
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 
